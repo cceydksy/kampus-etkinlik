@@ -1,5 +1,9 @@
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 import { User } from "../models/user-model.js";
+
+// Kullanıcı yok ve parola yanlış: aynı kod, aynı mesaj
+const GIRIS_HATASI = "Invalid email or password";
 
 // POST /auth/register
 export async function register(req, res, next) {
@@ -28,6 +32,33 @@ export async function register(req, res, next) {
     if (err.name === "ValidationError" || err.name === "CastError") {
       return res.status(400).json({ error: { message: err.message } });
     }
+    next(err);
+  }
+}
+
+// POST /auth/login
+export async function login(req, res, next) {
+  try {
+    const { email, password } = req.body ?? {};
+    if (!email || !password) {
+      return res.status(400)
+        .json({ error: { message: "Email and password are required" } });
+    }
+    const user = await User.findOne({ email: String(email).trim().toLowerCase() });
+    if (!user) {
+      return res.status(401).json({ error: { message: GIRIS_HATASI } });
+    }
+    const dogru = await bcrypt.compare(String(password), user.passwordHash);
+    if (!dogru) {
+      return res.status(401).json({ error: { message: GIRIS_HATASI } });
+    }
+    const token = jwt.sign(
+      { sub: user._id.toString() },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+    res.json({ token, user });
+  } catch (err) {
     next(err);
   }
 }
