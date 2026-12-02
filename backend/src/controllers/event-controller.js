@@ -3,7 +3,7 @@ import { Event } from "../models/event-model.js";
 import { todayStart } from "../utils/date.js";
 
 // Değiştirilemeyen alanlar (PATCH)
-const KORUNAN_ALANLAR = ["_id", "createdAt", "updatedAt", "__v"];
+const KORUNAN_ALANLAR = ["_id", "createdAt", "updatedAt", "__v", "owner"];
 
 // Aynı 404 yanıtı tek yerde
 function notFound(res) {
@@ -52,10 +52,11 @@ export async function getEventById(req, res, next) {
   }
 }
 
-// POST /events
+// POST /events (owner body'den değil token'dan)
 export async function createEvent(req, res, next) {
   try {
-    const event = await Event.create(req.body ?? {});
+    // önce body, sonra owner: body'deki sahte owner ezilir
+    const event = await Event.create({ ...(req.body ?? {}), owner: req.user.id });
     res.status(201).json(event);
   } catch (err) {
     if (err.name === "ValidationError" || err.name === "CastError") {
