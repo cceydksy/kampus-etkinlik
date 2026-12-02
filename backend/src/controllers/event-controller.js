@@ -10,6 +10,16 @@ function notFound(res) {
   return res.status(404).json({ error: { message: "Event not found" } });
 }
 
+// Etkinlik var ama başkasının
+function forbidden(res) {
+  return res.status(403).json({ error: { message: "You can only change your own events" } });
+}
+
+// owner ObjectId, req.user.id metin: aynı türe çevirip karşılaştır
+function sahibiMi(event, userId) {
+  return event.owner.toString() === String(userId);
+}
+
 // GET /events (?search=git & ?category=Atölye isteğe bağlı)
 export async function getEvents(req, res, next) {
   try {
@@ -66,7 +76,7 @@ export async function createEvent(req, res, next) {
   }
 }
 
-// PATCH /events/:id (sadece gönderilen alanlar değişir)
+// PATCH /events/:id (sadece sahibi, sadece gönderilen alanlar)
 export async function updateEvent(req, res, next) {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
@@ -79,6 +89,10 @@ export async function updateEvent(req, res, next) {
       return res.status(400)
         .json({ error: { message: `${korunan.join(", ")} cannot be changed` } });
     }
+    // önce bul: yoksa 404, başkasınınsa 403
+    const mevcut = await Event.findById(req.params.id);
+    if (!mevcut) return notFound(res);
+    if (!sahibiMi(mevcut, req.user.id)) return forbidden(res);
     const event = await Event.findByIdAndUpdate(req.params.id, body, {
       returnDocument: "after", // güncellenmiş kaydı döndür
       runValidators: true, // schema kuralları burada da çalışsın
@@ -93,12 +107,14 @@ export async function updateEvent(req, res, next) {
   }
 }
 
-// DELETE /events/:id (204, gövde yok)
+// DELETE /events/:id (sadece sahibi, 204, gövde yok)
 export async function deleteEvent(req, res, next) {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
-    const event = await Event.findByIdAndDelete(req.params.id);
+    const event = await Event.findById(req.params.id);
     if (!event) return notFound(res); // ikinci silme de buraya
+    if (!sahibiMi(event, req.user.id)) return forbidden(res);
+    await event.deleteOne();
     res.status(204).end();
   } catch (err) {
     next(err);
